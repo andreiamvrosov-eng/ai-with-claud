@@ -120,7 +120,7 @@ python3 server.py --backend http://127.0.0.1:1234/v1 --model demo
 
 ## Обучение своей модели
 
-Папка `training/` учит небольшую модель на ваших текстах. Запускается одной кнопкой: двойной клик по `start-training.bat` (Windows), `start-training.command` (macOS) или `start-training.sh` (Linux), затем «Запустить обучение» на открывшейся странице. Подробности в [training/README.md](training/README.md).
+Папка `training/` учит небольшую модель на ваших текстах. Запускается одной кнопкой: двойной клик по `start-training.bat` (Windows), `start-training.command` (macOS) или `start-training.sh` (Linux), затем «Запустить обучение» на открывшейся странице. После обучения кнопка «Открыть чат» на той же странице подключает модель к этому чату. Подробности в [training/README.md](training/README.md).
 
 ## Как это устроено
 

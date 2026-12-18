@@ -34,6 +34,9 @@
   .pill[data-tone="err"] { background: rgba(248, 81, 73, .16); color: #ff8a84; }
   #stop { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; font-size: 15px; }
   #stop:disabled { opacity: .4; cursor: not-allowed; }
+  .ghost { padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; font-size: 15px; }
+  .ghost:disabled { opacity: .4; cursor: not-allowed; }
+  a { color: #9bbcff; }
   .bar { height: 12px; background: #262b36; border-radius: 99px; overflow: hidden; margin: 12px 0 8px; }
   .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #8fb4ff); transition: width .4s ease; }
   .muted { color: var(--muted); font-size: 14px; }
@@ -66,6 +69,21 @@
   </section>
 
   <section id="notice" class="card notice hidden"></section>
+
+  <section class="card">
+    <h2>Чат с обученной моделью</h2>
+    <p class="muted" style="margin:0 0 14px">Модель продолжает текст в стиле ваших файлов. Это не ChatGPT: на вопрос она пишет продолжение, а не ответ.</p>
+    <div class="row">
+      <div class="row" style="gap:10px">
+        <button id="chatStart" class="ghost" type="button" disabled>Открыть чат</button>
+        <button id="chatStop" class="ghost" type="button" disabled>Остановить чат</button>
+      </div>
+      <span id="chatStatus" class="pill" data-tone="idle">Чат выключен</span>
+    </div>
+    <p id="chatLinkRow" class="muted hidden" style="margin:12px 0 0">Адрес чата: <a id="chatLink" href="#" target="_blank" rel="noopener"></a></p>
+    <p id="chatActionError" class="error"></p>
+    <p id="chatError" class="error"></p>
+  </section>
 
   <section class="card">
     <h2>Прогресс</h2>
@@ -139,6 +157,8 @@ function render(st) {
     notice.classList.add("hidden");
   }
 
+  renderChat(st.chat || {});
+
   const p = st.progress;
   if (p) {
     const pct = Math.min(100, (100 * p.step) / p.steps);
@@ -174,6 +194,25 @@ function render(st) {
   if (nearBottom) log.scrollTop = log.scrollHeight;
 }
 
+function renderChat(chat) {
+  const labels = {
+    off: chat.model_ready ? ["Чат выключен", "idle"] : ["Появится после обучения", "idle"],
+    starting: ["Запускаю чат…", "run"],
+    on: ["Чат работает", "ok"],
+    error: ["Чат остановился", "err"],
+  };
+  const [label, tone] = labels[chat.state] || labels.off;
+  $("chatStatus").textContent = label;
+  $("chatStatus").dataset.tone = tone;
+  const busy = chat.state === "starting" || chat.state === "on";
+  $("chatStart").disabled = busy || !chat.model_ready;  // после ошибки чат можно открыть заново
+  $("chatStop").disabled = !(busy || chat.state === "error");
+  $("chatLinkRow").classList.toggle("hidden", chat.state !== "on");
+  $("chatLink").href = chat.url || "#";
+  $("chatLink").textContent = chat.url || "";
+  $("chatError").textContent = chat.state === "error" ? chat.error : "";
+}
+
 async function refresh() {
   try {
     const response = await fetch("/api/status", { cache: "no-store" });
@@ -189,19 +228,21 @@ async function poll() {
   setTimeout(poll, 1000);
 }
 
-async function send(path) {
+async function send(path, errorId = "actionError") {
   try {
     const response = await fetch(path, { method: "POST" });
     const data = await response.json();
-    $("actionError").textContent = data.ok ? "" : data.error;
+    $(errorId).textContent = data.ok ? "" : data.error;
   } catch (error) {
-    $("actionError").textContent = "Нет связи с launcher.py. Проверьте, что окно терминала открыто.";
+    $(errorId).textContent = "Нет связи с launcher.py. Проверьте, что окно терминала открыто.";
   }
   await refresh();
 }
 
 $("start").addEventListener("click", () => send("/api/start"));
 $("stop").addEventListener("click", () => send("/api/stop"));
+$("chatStart").addEventListener("click", () => send("/api/chat/start", "chatActionError"));
+$("chatStop").addEventListener("click", () => send("/api/chat/stop", "chatActionError"));
 poll();
 </script>
 </body>
