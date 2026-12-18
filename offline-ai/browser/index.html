@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Офлайн-ИИ в браузере</title>
+<meta name="claude:search" content="Офлайн-ИИ в браузере: небольшая языковая модель. Её можно обучить на своих текстах прямо во вкладке, без установки и интернета. Вставьте текст или выберите файлы .txt, запустите обучение и пишите начало фразы в чате: модель продолжит её в стиле ваших текстов. Две вкладки, обучение и чат, светлая или тёмная тема по настройкам системы. Другие названия: мини-GPT в браузере, посимвольная нейросеть, офлайн-чат.">
+<style>
+  /* План: одна колонка карточек. Акцентом выделено главное действие. */
+  :root {
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+    --bg: #f4f5f7; --panel: #ffffff; --field: #f9fafb; --line: #d8dce4; --text: #1a1e27;
+    --muted: #5b6373; --accent: #2a64d8; --accent-ink: #ffffff; --ok: #137a4b; --err: #b42318;
+    --user: #e6eefc; --bot: #f5f7fa; --btn: #eef1f6;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1115; --panel: #171a21; --field: #0c0e13; --line: #2a2f3a; --text: #e6e8ee;
+      --muted: #8b93a7; --accent: #6aa9ff; --accent-ink: #06101f; --ok: #4cc38a; --err: #ff7b7b;
+      --user: #1d2636; --bot: #151a22; --btn: #222734;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1115; --panel: #171a21; --field: #0c0e13; --line: #2a2f3a; --text: #e6e8ee;
+    --muted: #8b93a7; --accent: #6aa9ff; --accent-ink: #06101f; --ok: #4cc38a; --err: #ff7b7b;
+    --user: #1d2636; --bot: #151a22; --btn: #222734;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 15px/1.5 var(--font); }
+  header { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;
+           padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 18px; }
+  h2 { margin: 0 0 8px; font-size: 16px; }
+  h1, h2 { text-wrap: balance; }
+  p { max-width: 65ch; }
+  main { max-width: 880px; margin: 0 auto; padding: 18px 20px 48px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .gap { margin-top: 10px; }
+  textarea, input[type=number] { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line);
+           border-radius: 8px; padding: 10px; font: inherit; }
+  input[type=number] { width: 120px; }
+  textarea { resize: vertical; }
+  button { font: inherit; border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line);
+           background: var(--btn); color: var(--text); cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.ghost { background: transparent; }
+  nav { display: flex; gap: 6px; }
+  nav button { background: transparent; }
+  nav button.active { background: var(--btn); border-color: var(--accent); }
+  progress { width: 100%; height: 10px; margin: 10px 0 4px; }
+  .log { font: 12px/1.45 var(--mono); color: var(--muted); max-height: 160px; overflow: auto;
+         background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 10px;
+         white-space: pre-wrap; }
+  .sample { white-space: pre-wrap; background: var(--field); border: 1px solid var(--line); border-radius: 8px;
+            padding: 10px; margin-top: 6px; word-break: break-word; }
+  .chat { height: 52vh; min-height: 260px; overflow: auto; background: var(--field); border: 1px solid var(--line);
+          border-radius: 10px; padding: 10px; }
+  .msg { white-space: pre-wrap; border-radius: 10px; padding: 9px 12px; margin: 8px 0; word-break: break-word; }
+  .msg.user { background: var(--user); margin-left: 14%; }
+  .msg.assistant { background: var(--bot); border: 1px solid var(--line); margin-right: 14%; }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) { .msg.user { margin-left: 4%; } .msg.assistant { margin-right: 4%; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Офлайн-ИИ в браузере</h1>
+    <div class="muted">Ничего не скачивается и не устанавливается. Тексты не отправляются никуда: всё считается и хранится в этом браузере.</div>
+  </div>
+  <nav>
+    <button id="tabTrain" class="active">Обучение</button>
+    <button id="tabChat">Чат</button>
+  </nav>
+</header>
+
+<main>
+  <section id="trainView">
+    <div class="card">
+      <h2>1. Тексты для обучения</h2>
+      <p class="muted">Вставьте текст или выберите файлы .txt. Нужно не меньше 2000 символов. Чем больше текста, тем лучше.</p>
+      <textarea id="text" rows="6" placeholder="Вставьте свой текст сюда..."></textarea>
+      <div class="row gap">
+        <input type="file" id="files" accept=".txt,text/plain" multiple>
+        <span id="textInfo" class="muted"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Обучение</h2>
+      <div class="row">
+        <label class="muted">Шагов <input type="number" id="steps" value="3000" min="200" max="20000" step="100"></label>
+        <button id="startBtn" class="primary">Запустить обучение</button>
+        <button id="stopBtn" class="ghost" disabled>Остановить</button>
+      </div>
+      <p id="status" class="muted" aria-live="polite">Готово к запуску.</p>
+      <progress id="bar" value="0" max="100" aria-label="Прогресс обучения"></progress>
+      <div id="stats" class="muted"></div>
+      <div id="log" class="log hidden"></div>
+      <div id="sampleTitle" class="muted gap hidden">Пример текста от модели:</div>
+      <div id="sample" class="sample hidden"></div>
+    </div>
+
+    <div class="card">
+      <h2>Сохранённая модель</h2>
+      <div id="modelInfo" class="muted">Модели пока нет. Обучите её выше.</div>
+      <div class="row gap">
+        <button id="openChat" disabled>Открыть чат</button>
+        <button id="wipeBtn" class="ghost" disabled>Стереть модель</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="chatView" class="hidden">
+    <div class="card">
+      <div id="chatInfo" class="muted"></div>
+      <div id="messages" class="chat gap"></div>
+      <div class="row gap">
+        <textarea id="input" rows="2" placeholder="Напишите начало фразы. Enter отправляет, Shift+Enter переносит строку." disabled></textarea>
+      </div>
+      <div class="row gap" style="justify-content: space-between;">
+        <div class="row">
+          <button id="sendBtn" class="primary" disabled>Отправить</button>
+          <button id="cancelBtn" class="ghost hidden">Стоп</button>
+        </div>
+        <button id="newChatBtn" class="ghost">Новый чат</button>
+      </div>
+      <p class="muted gap">Это маленькая нейросеть, а не ChatGPT. Она продолжает текст в стиле ваших файлов и не отвечает на вопросы. Видит только последние 16 символов, поэтому длинный диалог не помнит.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// ---- маленькая нейросеть: смотрит на последние символы и предсказывает следующий ----
+const CTX = 16;              // сколько предыдущих символов видит сеть
+const DIM = 12;              // размер вектора для одного символа
+const HID = 128;             // размер скрытого слоя
+const BATCH = 64;            // примеров в одном шаге обучения
+const EVAL_EVERY = 100;      // как часто проверять модель на отложенном тексте
+const PATIENCE = 8;          // проверок подряд без улучшения до остановки
+const MIN_CHARS = 2000;      // меньше текста не учим
+const MAX_KINDS = 400;       // больше разных знаков — это не обычный текст
+const KEYS = ["E", "W1", "b1", "W2", "b2"];
+const STORE_KEY = "offline-ai-browser-model-v1";
+const DRAFT_KEY = "offline-ai-browser-draft-v1";
+
+const $ = (id) => document.getElementById(id);
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+let model = null;            // {chars, index, V, params, meta, saved}
+let fileTexts = [];          // тексты из выбранных файлов
+let training = false;
+let stopTraining = false;
+let generating = false;
+let stopGenerating = false;
+let history = [];            // сообщения чата
+let storageOk = true;        // может ли браузер хранить модель
+
+function plural(n, forms) {
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return forms[0];
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return forms[1];
+  return forms[2];
+}
+
+function storageAvailable() {
+  try {
+    localStorage.setItem("__offline_ai_test__", "1");
+    localStorage.removeItem("__offline_ai_test__");
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ---- параметры сети ----
+function sizesFor(V) {
+  return { E: (V + 1) * DIM, W1: CTX * DIM * HID, b1: HID, W2: HID * V, b2: V };
+}
+
+function gauss() {
+  let u = 0;
+  while (u === 0) u = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random());
+}
+
+function makeParams(V) {
+  const sz = sizesFor(V);
+  const p = {};
+  for (const k of KEYS) p[k] = new Float32Array(sz[k]);
+  const scale = { E: 0.1, W1: 1 / Math.sqrt(CTX * DIM), W2: 1 / Math.sqrt(HID) };
+  for (const k of ["E", "W1", "W2"]) {
+    for (let i = 0; i < p[k].length; i++) p[k][i] = gauss() * scale[k];
+  }
+  return p;
+}
+
+function zeros(V) {
+  const sz = sizesFor(V);
+  const z = {};
+  for (const k of KEYS) z[k] = new Float32Array(sz[k]);
+  return z;
+}
+
+function clone(p) {
+  const c = {};
+  for (const k of KEYS) c[k] = p[k].slice();
+  return c;
+}
+
+function makeWork(V) {
+  return {
+    ctx: new Int32Array(CTX),
+    x: new Float32Array(CTX * DIM),
+    h: new Float32Array(HID),
+    probs: new Float32Array(V),
+    dlog: new Float32Array(V),
+    dh: new Float32Array(HID),
+    dx: new Float32Array(CTX * DIM),
+  };
+}
+
+// Берёт CTX символов перед позицией i. До начала текста подставляет пустышку pad.
+function fillContext(ids, i, ctx, pad) {
+  for (let c = 0; c < CTX; c++) {
+    const j = i - CTX + c;
+    ctx[c] = j >= 0 ? ids[j] : pad;
+  }
+}
+
+// Прямой проход: вероятности следующего символа.
+function forward(p, V, w) {
+  const { ctx, x, h, probs } = w;
+  for (let c = 0; c < CTX; c++) {
+    const src = ctx[c] * DIM, dst = c * DIM;
+    for (let d = 0; d < DIM; d++) x[dst + d] = p.E[src + d];
+  }
+  const inDim = CTX * DIM;
+  for (let j = 0; j < HID; j++) h[j] = p.b1[j];
+  for (let i = 0; i < inDim; i++) {
+    const xi = x[i], row = i * HID;
+    for (let j = 0; j < HID; j++) h[j] += xi * p.W1[row + j];
+  }
+  for (let j = 0; j < HID; j++) h[j] = Math.tanh(h[j]);
+  for (let k = 0; k < V; k++) probs[k] = p.b2[k];
+  for (let j = 0; j < HID; j++) {
+    const hj = h[j], row = j * V;
+    for (let k = 0; k < V; k++) probs[k] += hj * p.W2[row + k];
+  }
+  let max = -Infinity;
+  for (let k = 0; k < V; k++) if (probs[k] > max) max = probs[k];
+  let sum = 0;
+  for (let k = 0; k < V; k++) {
+    probs[k] = Math.exp(probs[k] - max);
+    sum += probs[k];
+  }
+  for (let k = 0; k < V; k++) probs[k] /= sum;
+  return probs;
+}
+
+// Обратный проход: добавляет градиент одного примера в g.
+function backward(p, g, V, w, target) {
+  const { x, h, probs, dlog, dh, dx, ctx } = w;
+  for (let k = 0; k < V; k++) dlog[k] = probs[k] - (k === target ? 1 : 0);
+  for (let j = 0; j < HID; j++) {
+    const hj = h[j], row = j * V;
+    let s = 0;
+    for (let k = 0; k < V; k++) {
+      const dk = dlog[k];
+      g.W2[row + k] += hj * dk;
+      s += p.W2[row + k] * dk;
+    }
+    dh[j] = s * (1 - hj * hj);
+  }
+  for (let k = 0; k < V; k++) g.b2[k] += dlog[k];
+  for (let j = 0; j < HID; j++) g.b1[j] += dh[j];
+  const inDim = CTX * DIM;
+  for (let i = 0; i < inDim; i++) {
+    const xi = x[i], row = i * HID;
+    let s = 0;
+    for (let j = 0; j < HID; j++) {
+      const dj = dh[j];
+      g.W1[row + j] += xi * dj;
+      s += p.W1[row + j] * dj;
+    }
+    dx[i] = s;
+  }
+  for (let c = 0; c < CTX; c++) {
+    const dst = ctx[c] * DIM, src = c * DIM;
+    for (let d = 0; d < DIM; d++) g.E[dst + d] += dx[src + d];
+  }
+}
+
+function adamStep(p, g, m, v, t, lr) {
+  const B1 = 0.9, B2 = 0.999, EPS = 1e-8;
+  const c1 = 1 - Math.pow(B1, t), c2 = 1 - Math.pow(B2, t);
+  const inv = 1 / BATCH;
+  for (const k of KEYS) {
+    const P = p[k], G = g[k], M = m[k], W = v[k];
+    for (let i = 0; i < P.length; i++) {
+      const gi = G[i] * inv;
+      M[i] = B1 * M[i] + (1 - B1) * gi;
+      W[i] = B2 * W[i] + (1 - B2) * gi * gi;
+      P[i] -= lr * (M[i] / c1) / (Math.sqrt(W[i] / c2) + EPS);
+    }
+  }
+}
+
+function evalLoss(p, V, ids, lo, hi, w) {
+  const stride = Math.max(1, Math.floor((hi - lo) / 1500));
+  let total = 0, count = 0;
+  for (let i = lo; i < hi; i += stride) {
+    fillContext(ids, i, w.ctx, V);
+    const probs = forward(p, V, w);
+    total += -Math.log(Math.max(probs[ids[i]], 1e-12));
+    count++;
+  }
+  return count ? total / count : NaN;
+}
+
+// Выбор символа: из самых вероятных (top-k) с учётом «температуры».
+function sampleIndex(probs, temperature, topK) {
+  const V = probs.length;
+  const order = Array.from({ length: V }, (_, k) => k).sort((a, b) => probs[b] - probs[a]);
+  const keep = order.slice(0, Math.min(topK, V));
+  const weights = keep.map((k) => Math.pow(Math.max(probs[k], 1e-12), 1 / temperature));
+  const total = weights.reduce((s, x) => s + x, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < keep.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return keep[i];
+  }
+  return keep[keep.length - 1];
+}
+
+// Продолжает prompt символ за символом. onChar получает весь накопленный текст.
+async function generateText(prompt, maxChars, onChar, shouldStop) {
+  const { params, V, index, chars } = model;
+  const w = makeWork(V);
+  const hist = [];
+  for (const ch of Array.from(prompt)) {
+    const id = index.get(ch);
+    if (id !== undefined) hist.push(id);
+  }
+  let out = "";
+  for (let n = 0; n < maxChars && !shouldStop(); n++) {
+    fillContext(hist, hist.length, w.ctx, V);
+    const id = sampleIndex(forward(params, V, w), 0.6, 10);
+    hist.push(id);
+    out += chars[id];
+    onChar(out);
+    if (n % 4 === 3) await tick();
+  }
+  return out;
+}
+
+// ---- тексты ----
+function decodeText(buffer) {
+  const bytes = new Uint8Array(buffer);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (e) {
+    return new TextDecoder("windows-1251").decode(bytes);
+  }
+}
+
+function collectText() {
+  const parts = [];
+  const typed = $("text").value.trim();
+  if (typed) parts.push(typed);
+  for (const t of fileTexts) {
+    if (t.trim()) parts.push(t.trim());
+  }
+  return parts.join("\n\n").replace(/\r\n?/g, "\n");
+}
+
+function updateTextInfo() {
+  const cps = Array.from(collectText());
+  $("textInfo").textContent = cps.length
+    ? `Символов: ${cps.length}, разных знаков: ${new Set(cps).size}`
+    : "";
+}
+
+// ---- сохранение модели в браузере ----
+function packParams(p) {
+  let total = 0;
+  for (const k of KEYS) total += p[k].length;
+  const all = new Float32Array(total);
+  let off = 0;
+  for (const k of KEYS) {
+    all.set(p[k], off);
+    off += p[k].length;
+  }
+  return bytesToBase64(new Uint8Array(all.buffer));
+}
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+function unpackParams(b64, V) {
+  const sz = sizesFor(V);
+  let total = 0;
+  for (const k of KEYS) total += sz[k];
+  const bin = atob(b64);
+  if (bin.length !== total * 4) throw new Error("размер модели не совпадает");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const all = new Float32Array(bytes.buffer);
+  const p = {};
+  let off = 0;
+  for (const k of KEYS) {
+    p[k] = all.slice(off, off + sz[k]);
+    off += sz[k];
+  }
+  return p;
+}
+
+function saveModel(m) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, chars: m.chars, meta: m.meta, data: packParams(m.params) }));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function loadModel() {
+  if (!storageOk) return null;
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const rec = JSON.parse(raw);
+    if (rec.v !== 1 || !Array.isArray(rec.chars)) return null;
+    const chars = rec.chars, V = chars.length;
+    return {
+      chars,
+      index: new Map(chars.map((c, i) => [c, i])),
+      V,
+      params: unpackParams(rec.data, V),
+      meta: rec.meta,
+      saved: true,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---- обучение ----
+function setStatus(text, tone) {
+  const el = $("status");
+  el.textContent = text;
+  el.className = tone || "muted";
+}
+
+function addLog(line) {
+  const log = $("log");
+  log.classList.remove("hidden");
+  log.textContent += line + "\n";
+  log.scrollTop = log.scrollHeight;
+}
+
+function showProgress(step, steps, t0, trainLoss, valLoss, bestStep) {
+  $("bar").value = step;
+  const sec = Math.round((performance.now() - t0) / 1000);
+  const parts = [`Шаг ${step} из ${steps}`, `${sec} с`];
+  if (trainLoss !== null) parts.push(`на обучении ${trainLoss.toFixed(3)}`);
+  if (valLoss !== null) parts.push(`на проверке ${valLoss.toFixed(3)}`);
+  if (bestStep) parts.push(`лучшая модель: шаг ${bestStep}`);
+  $("stats").textContent = parts.join(" · ");
+}
+
+async function startTraining() {
+  if (training) return;
+  const cps = Array.from(collectText());
+  if (cps.length < MIN_CHARS) {
+    setStatus(`Нужно не меньше ${MIN_CHARS} символов. Сейчас: ${cps.length}.`, "err");
+    return;
+  }
+  const kinds = new Set(cps).size;
+  if (kinds > MAX_KINDS) {
+    setStatus(`В тексте слишком много разных знаков: ${kinds}. Нужен обычный текст, без таблиц и закодированных данных.`, "err");
+    return;
+  }
+  let steps = parseInt($("steps").value, 10);
+  if (!Number.isFinite(steps)) steps = 3000;
+  steps = Math.min(20000, Math.max(200, steps));
+  $("steps").value = steps;
+
+  const chars = Array.from(new Set(cps)).sort();
+  const V = chars.length;
+  const index = new Map(chars.map((c, i) => [c, i]));
+  const ids = Int32Array.from(cps, (c) => index.get(c));
+  const n = ids.length;
+  const split = Math.floor(n * 0.9);   // последние 10% текста — для проверки
+
+  const p = makeParams(V);
+  const g = zeros(V), m = zeros(V), v = zeros(V);
+  const w = makeWork(V);
+  const t0 = performance.now();
+  let best = null, bestVal = Infinity, bestStep = 0, noGain = 0;
+  let runLoss = 0, runCount = 0, stepsDone = 0, earlyStopped = false;
+
+  training = true;
+  stopTraining = false;
+  $("log").textContent = "";
+  $("sample").classList.add("hidden");
+  $("sampleTitle").classList.add("hidden");
+  $("bar").max = steps;
+  $("bar").value = 0;
+  $("stats").textContent = "";
+  setStatus("Обучение идёт. Не закрывайте эту вкладку.", "");
+  addLog(`Текст: ${n} символов, разных знаков: ${V}. Шагов: ${steps}.`);
+  refreshButtons();
+
+  for (let step = 1; step <= steps && !stopTraining; step++) {
+    for (const k of KEYS) g[k].fill(0);
+    let batchLoss = 0;
+    for (let b = 0; b < BATCH; b++) {
+      const i = 1 + Math.floor(Math.random() * (split - 1));
+      fillContext(ids, i, w.ctx, V);
+      const probs = forward(p, V, w);
+      batchLoss += -Math.log(Math.max(probs[ids[i]], 1e-12));
+      backward(p, g, V, w, ids[i]);
+    }
+    adamStep(p, g, m, v, step, 0.005 * (1 - 0.9 * (step - 1) / steps));
+    runLoss += batchLoss / BATCH;
+    runCount++;
+    stepsDone = step;
+
+    if (step % EVAL_EVERY === 0 || step === steps) {
+      const valLoss = evalLoss(p, V, ids, split, n, w);
+      const trainLoss = runLoss / runCount;
+      runLoss = 0;
+      runCount = 0;
+      if (valLoss < bestVal - 1e-4) {
+        bestVal = valLoss;
+        bestStep = step;
+        best = clone(p);
+        noGain = 0;
+      } else {
+        noGain++;
+      }
+      addLog(`шаг ${step}: на обучении ${trainLoss.toFixed(3)}, на проверке ${valLoss.toFixed(3)}`);
+      showProgress(step, steps, t0, trainLoss, valLoss, bestStep);
+      await tick();
+      if (noGain >= PATIENCE) {
+        earlyStopped = true;
+        break;
+      }
+    } else if (step % 10 === 0) {
+      showProgress(step, steps, t0, null, null, bestStep);
+      await tick();
+    }
+  }
+
+  training = false;
+  model = {
+    chars,
+    index,
+    V,
+    params: best || p,   // сохраняем лучшую по проверке модель, а не последнюю
+    meta: {
+      chars: n,
+      steps: stepsDone,
+      bestStep: best ? bestStep : stepsDone,
+      earlyStopped,
+      savedAt: new Date().toISOString(),
+    },
+    saved: false,
+  };
+  model.saved = saveModel(model);
+  refreshButtons();
+  updateModelInfo();
+  updateChatInfo();
+
+  if (earlyStopped) {
+    setStatus(`Обучение завершено раньше срока: проверка перестала улучшаться. Лучшая модель — шаг ${bestStep}.`, "ok");
+  } else if (stepsDone < steps) {
+    setStatus(`Остановлено на шаге ${stepsDone}. Модель сохранена.`, "ok");
+  } else {
+    setStatus(`Обучение завершено: ${stepsDone} ${plural(stepsDone, ["шаг", "шага", "шагов"])}.`, "ok");
+  }
+  if (!model.saved) addLog("Браузер не разрешил сохранить модель: она пропадёт после закрытия страницы.");
+
+  $("sampleTitle").classList.remove("hidden");
+  $("sample").classList.remove("hidden");
+  $("sample").textContent = "";
+  const sample = await generateText("", 300, (full) => { $("sample").textContent = full; }, () => false);
+  $("sample").textContent = sample;
+}
+
+// ---- чат ----
+function updateModelInfo() {
+  const el = $("modelInfo");
+  if (!model) {
+    el.textContent = "Модели пока нет. Обучите её выше.";
+    return;
+  }
+  const m = model.meta;
+  const where = model.saved
+    ? "Сохранена в этом браузере."
+    : "Не сохранена: браузер не разрешил хранение, модель пропадёт после закрытия страницы.";
+  el.textContent = `Модель: ${m.steps} ${plural(m.steps, ["шаг", "шага", "шагов"])}, лучшая на шаге ${m.bestStep}, ` +
+    `текст из ${m.chars} ${plural(m.chars, ["символ", "символа", "символов"])}. ${where}`;
+}
+
+function updateChatInfo() {
+  $("chatInfo").textContent = model
+    ? "Модель продолжает текст символ за символом. Она не отвечает на вопросы, а пишет продолжение."
+    : "Модели пока нет. Сначала обучите её на вкладке «Обучение».";
+}
+
+function refreshButtons() {
+  $("startBtn").disabled = training;
+  $("stopBtn").disabled = !training;
+  $("openChat").disabled = !model || training;
+  $("wipeBtn").disabled = !model || training;
+  $("sendBtn").disabled = !model || generating;
+  $("input").disabled = !model || generating;
+  $("cancelBtn").classList.toggle("hidden", !generating);
+  $("newChatBtn").disabled = generating;
+}
+
+function addBubble(role, text) {
+  const el = document.createElement("div");
+  el.className = "msg " + role;
+  el.textContent = text;
+  $("messages").appendChild(el);
+  scrollChat();
+  return el;
+}
+
+function scrollChat() {
+  const box = $("messages");
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendMessage() {
+  if (!model || generating) return;
+  const input = $("input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  history.push({ role: "user", content: text });
+  addBubble("user", text);
+  const bubble = addBubble("assistant", "");
+  generating = true;
+  stopGenerating = false;
+  refreshButtons();
+  try {
+    const prompt = history.map((msg) => msg.content).join("\n") + "\n";
+    const reply = await generateText(prompt, 300, (full) => {
+      bubble.textContent = full;
+      scrollChat();
+    }, () => stopGenerating);
+    history.push({ role: "assistant", content: reply });
+  } finally {
+    generating = false;
+    refreshButtons();
+    $("input").focus();
+    saveDraftSoon();
+  }
+}
+
+// ---- переключение вкладок и кнопки ----
+function showTab(name) {
+  const train = name === "train";
+  $("trainView").classList.toggle("hidden", !train);
+  $("chatView").classList.toggle("hidden", train);
+  $("tabTrain").classList.toggle("active", train);
+  $("tabChat").classList.toggle("active", !train);
+  if (!train) scrollChat();
+  saveDraftSoon();
+}
+
+$("tabTrain").addEventListener("click", () => showTab("train"));
+$("tabChat").addEventListener("click", () => showTab("chat"));
+$("openChat").addEventListener("click", () => showTab("chat"));
+$("startBtn").addEventListener("click", () => startTraining());
+$("stopBtn").addEventListener("click", () => {
+  stopTraining = true;
+  setStatus("Останавливаю. Модель сохранится.", "");
+});
+$("wipeBtn").addEventListener("click", () => {
+  model = null;
+  try { localStorage.removeItem(STORE_KEY); } catch (e) { /* хранилища нет: удалять нечего */ }
+  history = [];
+  $("messages").textContent = "";
+  $("sample").classList.add("hidden");
+  $("sampleTitle").classList.add("hidden");
+  setStatus("Модель стёрта.", "");
+  updateModelInfo();
+  updateChatInfo();
+  refreshButtons();
+  saveDraftSoon();
+});
+$("newChatBtn").addEventListener("click", () => {
+  if (generating) return;
+  history = [];
+  $("messages").textContent = "";
+  saveDraftSoon();
+});
+$("cancelBtn").addEventListener("click", () => { stopGenerating = true; });
+$("sendBtn").addEventListener("click", () => sendMessage());
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+$("text").addEventListener("input", () => {
+  updateTextInfo();
+  saveDraftSoon();
+});
+$("steps").addEventListener("input", saveDraftSoon);
+$("input").addEventListener("input", saveDraftSoon);
+addEventListener("pagehide", saveDraft);
+$("files").addEventListener("change", async (e) => {
+  fileTexts = [];
+  for (const f of Array.from(e.target.files || [])) {
+    fileTexts.push(decodeText(await f.arrayBuffer()));
+  }
+  updateTextInfo();
+  saveDraftSoon();
+});
+
+// ---- черновик: текст, шаги, чат и вкладка остаются в этом браузере и переживают обновление страницы ----
+let draftTimer = null;
+
+function saveDraftSoon() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 300);
+}
+
+function saveDraft() {
+  if (!storageOk) return;
+  const base = {
+    v: 1,
+    text: $("text").value,
+    steps: $("steps").value,
+    input: $("input").value,
+    history,
+    tab: $("chatView").classList.contains("hidden") ? "train" : "chat",
+  };
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...base, files: fileTexts }));
+  } catch (e) {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(base));
+    } catch (e2) {
+      // места нет: черновик не сохранится, страница работает как обычно
+    }
+  }
+}
+
+function loadDraft() {
+  if (!storageOk) return;
+  let d = null;
+  try {
+    d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+  } catch (e) {
+    d = null;
+  }
+  if (!d || d.v !== 1) return;
+  if (typeof d.text === "string") $("text").value = d.text;
+  if (typeof d.steps === "string") $("steps").value = d.steps;
+  if (typeof d.input === "string") $("input").value = d.input;
+  if (Array.isArray(d.files)) fileTexts = d.files.filter((t) => typeof t === "string");
+  if (Array.isArray(d.history)) {
+    history = d.history.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
+    for (const m of history) addBubble(m.role, m.content);
+  }
+  if (d.tab === "chat") showTab("chat");
+}
+
+// ---- старт ----
+storageOk = storageAvailable();
+model = loadModel();
+loadDraft();
+updateModelInfo();
+updateChatInfo();
+updateTextInfo();
+refreshButtons();
+if (!storageOk) {
+  $("modelInfo").textContent += " Браузер не разрешает сохранять данные: модель живёт только до закрытия страницы.";
+}
+</script>
+</body>
+</html>
