@@ -13,5 +13,10 @@ venv/
 dist/
 build/
 
+# обучение (offline-ai/training): результаты и свои тексты не публикуем, кроме примера
+offline-ai/training/checkpoints/
+offline-ai/training/data/*
+!offline-ai/training/data/sample.txt
+
 # системный мусор
 .DS_Store

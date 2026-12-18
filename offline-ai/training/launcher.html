@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Обучение модели</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --line: #2a2f3a; --text: #e8eaf0; --muted: #8b93a7;
+    --accent: #4f8cff; --accent-hover: #6a9dff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center; padding: 32px 16px;
+  }
+  main { width: 100%; max-width: 760px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 13px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  #start {
+    width: 100%; padding: 22px; font-size: 22px; font-weight: 650; color: #fff;
+    background: var(--accent); border: 0; border-radius: 14px; cursor: pointer;
+  }
+  #start:hover:not(:disabled) { background: var(--accent-hover); }
+  #start:disabled { opacity: .55; cursor: not-allowed; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 14px; background: #262b36; color: var(--muted); }
+  .pill[data-tone="run"] { background: rgba(79, 140, 255, .18); color: #9bbcff; }
+  .pill[data-tone="ok"] { background: rgba(63, 185, 80, .16); color: #7ee08f; }
+  .pill[data-tone="warn"] { background: rgba(210, 153, 34, .16); color: #e7b651; }
+  .pill[data-tone="err"] { background: rgba(248, 81, 73, .16); color: #ff8a84; }
+  #stop { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; font-size: 15px; }
+  #stop:disabled { opacity: .4; cursor: not-allowed; }
+  .bar { height: 12px; background: #262b36; border-radius: 99px; overflow: hidden; margin: 12px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #8fb4ff); transition: width .4s ease; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .error { color: #ffb3ae; font-size: 15px; margin: 12px 0 0; }
+  .notice { border-color: rgba(210, 153, 34, .5); color: #f0d08a; font-size: 15px; }
+  .notice.err { border-color: rgba(248, 81, 73, .5); color: #ffb3ae; }
+  pre {
+    margin: 0; background: #0b0d11; border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+    max-height: 280px; overflow: auto;
+  }
+  .sample { font-size: 15px; max-height: 360px; }
+  .hidden { display: none; }
+  code { background: #262b36; padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Обучение своей модели</h1>
+  <p class="sub">Нажмите кнопку, и модель начнёт учиться на текстах из папки <code>data/</code>.</p>
+
+  <section class="card">
+    <button id="start" type="button">Запустить обучение</button>
+    <p id="actionError" class="error"></p>
+    <div class="row" style="margin-top:14px">
+      <span id="status" class="pill" data-tone="idle">Готово к запуску</span>
+      <button id="stop" type="button" disabled>Остановить</button>
+    </div>
+    <p class="muted" style="margin:12px 0 0">Окно терминала не закрывайте, пока идёт обучение.</p>
+  </section>
+
+  <section id="notice" class="card notice hidden"></section>
+
+  <section class="card">
+    <h2>Прогресс</h2>
+    <div class="row"><strong id="progressText">Ожидание запуска</strong><span id="eta" class="muted"></span></div>
+    <div class="bar"><div id="bar"></div></div>
+    <div id="losses" class="muted"></div>
+    <p class="muted" style="margin:8px 0 0">Потери показывают ошибку модели: чем меньше, тем лучше.</p>
+  </section>
+
+  <section class="card">
+    <h2>Тексты для обучения</h2>
+    <div id="files" class="muted"></div>
+    <div id="model" class="muted" style="margin-top:6px"></div>
+  </section>
+
+  <section id="resultCard" class="card hidden">
+    <h2>Пример текста от модели</h2>
+    <pre id="sample" class="sample"></pre>
+  </section>
+
+  <section class="card">
+    <h2>Журнал</h2>
+    <pre id="log">Журнал пуст.</pre>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+const STATES = {
+  idle: ["Готово к запуску", "idle"],
+  running: ["Идёт обучение", "run"],
+  stopping: ["Останавливаю…", "warn"],
+  done: ["Обучение завершено", "ok"],
+  stopped: ["Остановлено, модель сохранена", "warn"],
+  error: ["Ошибка", "err"],
+};
+
+function fmt(value) {
+  return typeof value === "number" ? value.toFixed(3) : "—";
+}
+
+function fmtTime(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function render(st) {
+  const r = st.result;
+  let [label, tone] = STATES[st.state] || STATES.idle;
+  if (st.state === "done" && r && r.early_stopped) {
+    label = "Обучение завершено раньше срока";
+  }
+  $("status").textContent = label;
+  $("status").dataset.tone = tone;
+
+  const busy = st.state === "running" || st.state === "stopping";
+  $("start").disabled = busy || !st.torch;
+  $("start").textContent = busy ? "Обучение идёт…" : "Запустить обучение";
+  $("stop").disabled = st.state !== "running";
+
+  const notice = $("notice");
+  if (!st.torch) {
+    notice.textContent = "PyTorch не установлен. Закройте это окно и запустите start-training: он установит PyTorch сам.";
+    notice.classList.remove("hidden", "err");
+  } else if (st.state === "error") {
+    notice.textContent = st.message;
+    notice.classList.remove("hidden");
+    notice.classList.add("err");
+  } else {
+    notice.classList.add("hidden");
+  }
+
+  const p = st.progress;
+  if (p) {
+    const pct = Math.min(100, (100 * p.step) / p.steps);
+    $("bar").style.width = pct.toFixed(1) + "%";
+    let text = `Шаг ${p.step} из ${p.steps} (${Math.round(pct)}%)`;
+    if (r && r.best_step) text += ` · лучшая модель на шаге ${r.best_step}`;
+    $("progressText").textContent = text;
+    const left = p.step > 0 ? (p.elapsed / p.step) * (p.steps - p.step) : null;
+    $("eta").textContent = st.state === "running" && left !== null ? "осталось ≈ " + fmtTime(left) : "";
+    $("losses").textContent =
+      `потери на обучении: ${fmt(p.train_loss)} · на проверке: ${fmt(p.val_loss)} · лучшие: ${fmt(p.best_val)}`;
+  } else {
+    $("bar").style.width = "0%";
+    $("progressText").textContent = st.state === "running" ? "Готовлю данные…" : "Ожидание запуска";
+    $("eta").textContent = "";
+    $("losses").textContent = "";
+  }
+
+  const files = st.files || [];
+  $("files").textContent = files.length
+    ? files.map((f) => `${f.name} (${f.kb} КБ)`).join(" · ")
+    : "Нет .txt файлов. Положите тексты в папку data/.";
+  $("model").textContent = st.model_saved
+    ? "Есть сохранённая модель: checkpoints/model.pt"
+    : "Модель ещё не обучена.";
+
+  $("resultCard").classList.toggle("hidden", !st.sample);
+  $("sample").textContent = st.sample || "";
+
+  const log = $("log");
+  const nearBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
+  log.textContent = st.log.length ? st.log.join("\n") : "Журнал пуст.";
+  if (nearBottom) log.scrollTop = log.scrollHeight;
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/status", { cache: "no-store" });
+    render(await response.json());
+  } catch (error) {
+    $("status").textContent = "Нет связи с launcher.py";
+    $("status").dataset.tone = "err";
+  }
+}
+
+async function poll() {
+  await refresh();
+  setTimeout(poll, 1000);
+}
+
+async function send(path) {
+  try {
+    const response = await fetch(path, { method: "POST" });
+    const data = await response.json();
+    $("actionError").textContent = data.ok ? "" : data.error;
+  } catch (error) {
+    $("actionError").textContent = "Нет связи с launcher.py. Проверьте, что окно терминала открыто.";
+  }
+  await refresh();
+}
+
+$("start").addEventListener("click", () => send("/api/start"));
+$("stop").addEventListener("click", () => send("/api/stop"));
+poll();
+</script>
+</body>
+</html>
