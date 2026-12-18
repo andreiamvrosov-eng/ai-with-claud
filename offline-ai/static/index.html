@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Офлайн-ИИ</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <button id="newChat" class="btn primary" type="button">+ Новый чат</button>
+      <nav id="chatList" class="chat-list" aria-label="Чаты"></nav>
+      <div class="sidebar-foot">Работает на этом компьютере · без интернета</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="toggleSidebar" class="icon-btn" type="button" title="Список чатов">☰</button>
+        <select id="modelSelect" title="Модель"></select>
+        <span id="status" class="status checking"></span>
+        <div class="spacer"></div>
+        <button id="exportBtn" class="icon-btn" type="button" title="Сохранить чат в файл" disabled>⤓</button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Настройки">⚙</button>
+      </header>
+
+      <div id="banner" class="banner" hidden></div>
+
+      <section id="settings" class="settings" hidden>
+        <label>
+          Системный промпт: как ассистент должен себя вести
+          <textarea id="systemPrompt" rows="3"></textarea>
+        </label>
+        <label>
+          Креативность (temperature): <output id="tempVal"></output>
+          <input id="temperature" type="range" min="0" max="2" step="0.05">
+        </label>
+      </section>
+
+      <div id="messages" class="messages"></div>
+
+      <form id="composer" class="composer">
+        <textarea id="input" rows="1" placeholder="Напишите сообщение…" aria-label="Сообщение"></textarea>
+        <button id="sendBtn" class="btn primary" type="submit">Отправить</button>
+        <button id="stopBtn" class="btn" type="button" hidden>Стоп</button>
+      </form>
+      <div class="hint">Enter — отправить, Shift+Enter — новая строка. Ответы модели могут быть неточными.</div>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

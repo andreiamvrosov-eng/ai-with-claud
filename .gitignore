@@ -1,0 +1,17 @@
+# секреты
+.env
+
+# служебные файлы Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# большие модели и сборки в git не храним
+*.gguf
+*.safetensors
+dist/
+build/
+
+# системный мусор
+.DS_Store
